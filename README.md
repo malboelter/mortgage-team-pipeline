@@ -4,6 +4,36 @@ A small, self-hosted pipeline and referral-partner CRM for a **mortgage team** (
 
 > **This is not a product for sale.** It is a source-code example shared as-is under the MIT license, with no support and no warranty. It was extracted from an internal tool; everything company- or person-specific has been removed or replaced with configuration. **All sample data in this repository is fictional** (people, emails, phone numbers, addresses, partners, lenders, servicers). Any resemblance to real people or companies is coincidental. Do not put real borrower data anywhere you have not secured it and are not allowed to store it.
 
+## Screenshots
+
+These images were taken from a local run of this repository using only the fictional demo seed (`schema/seed-demo.sql` and, for partner stats and closed-loan history, `schema/vouchers-example.sql`). They show the default example team (Example Mortgage Co., Sample Team, Alex Morgan, Sam Rivera, and Pat Kim). **All names, emails, phone numbers, addresses, partners, lenders, and loan figures in these screenshots are made up.**
+
+> **This is not a product for sale.** It is a source-code example shared as-is under the MIT license, with no support and no warranty. **All sample data in this repository is fictional.** Any resemblance to real people or companies is coincidental.
+
+![Today view with to-dos and calendar](docs/screenshots/today.png)
+*Today — open to-dos, a Chicago-time calendar, and a year-to-date closed-volume snapshot.*
+
+![Pipeline board, Loans In Process](docs/screenshots/pipeline.png)
+*Pipeline — the live board, here on Loans In Process, with stage counts across the other tabs.*
+
+![Referral Partners tab](docs/screenshots/referral-partners.png)
+*Referral Partners — who has sent business, closed volume, and last close date (from the optional funded-loan / vouchers data).*
+
+![Closed Loans with post-close action items](docs/screenshots/closed-loans.png)
+*Closed Loans — funded loans with post-close action items such as the day-after email, first-payment email, six-month check-in, and anniversary.*
+
+![Today calendar swim lanes](docs/screenshots/calendar.png)
+*Calendar — the loan officer assistant and loan officer calendars for the day, with times in America/Chicago.*
+
+![Weekly Tracker](docs/screenshots/weekly-tracker.png)
+*Weekly Tracker — shared team activity for the week (face-to-face, calls, thank-you cards, and more) against goals.*
+
+![Weekly Scorecard](docs/screenshots/scorecard.png)
+*Scorecard — a weekly view of activity, applications, closings, and volume.*
+
+![CRM client list](docs/screenshots/crm.png)
+*CRM — every client (people, not loans), with search, tags, and duplicate review.*
+
 ## What it does
 
 - **Pipeline board.** Loans grouped into tabs (Applications Sent, Pre-Approvals, Loan Setup, Loans In Process, Construction, Closed, Hold, Refi, Dead, Referral Partners). Arive stages map to tabs automatically and can be overridden by hand. Loan drawer with notes, milestone trackers (needs list, appraisal, title, HOI, CD, lock), co-borrower, buyer's agent, servicer info.

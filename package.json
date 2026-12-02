@@ -1,0 +1,24 @@
+{
+  "name": "mortgage-pipeline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mortgage team pipeline and referral-partner CRM on Cloudflare Workers + D1, with Microsoft Entra sign-in.",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build:ui": "node scripts/build-ui.cjs",
+    "deploy": "npm run build:ui && wrangler deploy",
+    "db:schema:local": "wrangler d1 execute mortgage-pipeline --local --file=./schema/schema.sql",
+    "db:schema:remote": "wrangler d1 execute mortgage-pipeline --remote --file=./schema/schema.sql",
+    "check": "npm run build:ui && for f in src/*.js; do node --check \"$f\" || exit 1; done",
+    "test": "for f in src/*.test.mjs; do node \"$f\" || exit 1; done",
+    "db:migrate:local": "for f in schema/migrations/*.sql; do wrangler d1 execute mortgage-pipeline --local --file=$f || exit 1; done",
+    "db:migrate:remote": "for f in schema/migrations/*.sql; do wrangler d1 execute mortgage-pipeline --remote --file=$f || exit 1; done",
+    "db:seed:local": "wrangler d1 execute mortgage-pipeline --local --file=./schema/seed-demo.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^3.114.17"
+  },
+  "license": "MIT"
+}

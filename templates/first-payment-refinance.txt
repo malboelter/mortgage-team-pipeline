@@ -1,0 +1,38 @@
+Hi [First Name] –
+
+I hope you're doing well! I wanted to check in now that your refinance is complete and send over a few helpful reminders about your new mortgage and upcoming first payment.
+
+Your First Payment Details:
+
+- First Payment Due: [Payment Date]
+- Lender: [Servicer Name]
+- Payment Website: [Servicer Website]
+- Customer Service: [Servicer Phone]
+- Email: [Servicer Email]
+- Payment Mailing Address: [Servicer Address]
+
+Your mortgage payments will be handled by [Servicer Name]. If you haven't already, I recommend setting up your online account so you can easily manage your payments and enroll in automatic payments if you'd like.
+
+What to Expect Next:
+
+You should receive a welcome letter directly from [Servicer Name] with instructions for setting up your online account. Your first payment will be made to [Servicer Name] using the information above.
+
+If your loan is ever sold or transferred to a new servicer, you'll receive a letter from [Servicer Name] with the new company's contact and payment information, including the date of your last payment to [Servicer Name] and when your first payment to the new servicer is due. Always follow the most recent verified instructions you receive.
+
+In the rare case the transfer of your loan isn't completed before your first payment is due, {{PROC_FIRST}} from our team at {{COMPANY}} may reach out to you directly with instructions for making your first payment to {{COMPANY}} instead. If you receive an email from {{PROC_FIRST}} at {{PROC_EMAIL}} regarding your first payment, it is a legitimate communication from our team, and you'll want to follow the instructions they provide rather than the payment information listed above.
+
+This would only apply to your first payment. Once your loan has transferred, you would begin making your following month's payment directly to [Servicer Name] using the information above.
+
+If you don't hear from {{PROC_FIRST}} with different instructions, you can simply follow the payment information provided above.
+
+A Couple of Other Helpful Reminders:
+
+Your Previous Mortgage: Your previous mortgage has been paid off as part of your refinance. If you had automatic payments set up with your prior mortgage company, you'll want to make sure those have been canceled so you don't have any unexpected payments withdrawn.
+
+Escrow Refund: If you had an escrow account with your previous mortgage company, they should be sending you a refund of the remaining balance, typically within a few weeks after your loan is paid off. Keep an eye out for that check in the mail!
+
+And of course, just because your refinance is complete doesn't mean we're going anywhere! My team and I are always here if you have questions about your mortgage or need anything down the road.
+
+Thank you again for trusting us with your refinance. We truly appreciate the opportunity to work with you!
+
+Cheers,

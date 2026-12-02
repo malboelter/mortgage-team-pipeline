@@ -1,0 +1,24 @@
+# Copy to .dev.vars for local `wrangler dev`. NEVER commit .dev.vars.
+# Production secrets are set with:  npx wrangler secret put <NAME>
+
+# Required: random string (32+ chars) used to sign session cookies.   e.g.  openssl rand -hex 32
+SESSION_SECRET=replace-with-a-long-random-string
+
+# Local development only: lets you skip Microsoft sign-in. NEVER set this in production.
+ENVIRONMENT=development
+DEV_BYPASS_USER=lo@example.com
+
+# Shared secret your Zapier (or other) webhook sends in X-Webhook-Secret.
+ZAPIER_WEBHOOK_SECRET=replace-with-a-long-random-string
+
+# Shared secret for the optional /api/sync/* endpoints (Outlook / rate-sheet sync jobs you run yourself).
+OUTLOOK_SYNC_SECRET=replace-with-a-long-random-string
+
+# Microsoft Entra app registration (production sign-in). Tenant id can also live in wrangler.jsonc vars.
+# AZURE_CLIENT_ID=00000000-0000-0000-0000-000000000000
+# AZURE_CLIENT_SECRET=replace-with-your-client-secret
+# AZURE_TENANT_ID=00000000-0000-0000-0000-000000000000
+
+# Optional overrides for local dev (any var in wrangler.jsonc can be overridden here):
+# ALLOWED_EMAILS=lo@example.com,loa@example.com,processor@example.com
+# ADMIN_EMAILS=loa@example.com

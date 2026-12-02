@@ -1,0 +1,11 @@
+Hi [First Name] –
+
+Hard to believe it’s been two years since we wrapped up your refinance!
+
+I hope the loan has been doing exactly what you needed it to, and that things have been running smoothly on the payment and escrow side. If any questions have popped up along the way, we’re always happy to help sort them out.
+
+{{LOA_FIRST}} and {{PROC_FIRST}} are still here as well, so don’t hesitate to reach out to any of us.
+
+Hope all is going well with you and your family!
+
+Thank you!

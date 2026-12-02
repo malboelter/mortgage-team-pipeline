@@ -1,0 +1,55 @@
+{
+  // Copy of the config you deploy with. Replace the placeholders below (see README.md, "Setup").
+  "name": "mortgage-pipeline",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  // Uncomment and set `account_id` if you have more than one Cloudflare account:
+  // "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
+  "workers_dev": true,
+  // Optional custom domain (must be a zone on your Cloudflare account):
+  // "routes": [{ "pattern": "pipeline.example.com", "custom_domain": true }],
+  "observability": { "enabled": true },
+  "ai": { "binding": "AI" },
+  // Daily job (11:00 UTC): links closed loans to vouchers, builds smart alerts.
+  "triggers": { "crons": ["0 11 * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mortgage-pipeline",
+      "database_id": "YOUR_D1_DATABASE_ID"
+    }
+    // Optional: a second, READ-ONLY D1 that holds your funded-loan records ("vouchers").
+    // Uncomment to enable closed-loan history, partner stats and refi alerts. See README.md.
+    // ,{
+    //   "binding": "VOUCHERS_DB",
+    //   "database_name": "funding-vouchers",
+    //   "database_id": "YOUR_VOUCHERS_D1_DATABASE_ID"
+    // }
+  ],
+  "vars": {
+    "ENVIRONMENT": "production",
+    // Comma-separated sign-in allowlist (the three team emails). Fails closed when empty.
+    "ALLOWED_EMAILS": "lo@example.com,loa@example.com,processor@example.com",
+    "AZURE_TENANT_ID": "YOUR_ENTRA_TENANT_ID",
+    // Team + company. Everything the UI and emails say about "who we are" comes from these.
+    "COMPANY_NAME": "Example Mortgage Co.",
+    "TEAM_NAME": "Sample Team",
+    "APP_TITLE": "Sample Team Pipeline",
+    "PUBLIC_ORIGIN": "https://mortgage-pipeline.YOUR-SUBDOMAIN.workers.dev",
+    "INTERNAL_EMAIL_DOMAIN": "example.com",
+    "LO_EMAIL": "lo@example.com",
+    "LO_NAME": "Alex Morgan",
+    "LO_TITLE": "Loan Officer",
+    "LOA_EMAIL": "loa@example.com",
+    "LOA_NAME": "Sam Rivera",
+    "LOA_TITLE": "Loan Officer Assistant",
+    "PROCESSOR_EMAIL": "processor@example.com",
+    "PROCESSOR_NAME": "Pat Kim",
+    "PROCESSOR_TITLE": "Loan Processor",
+    "ARIVE_SUBDOMAIN": "your-company",
+    "APPLY_URL": "https://apply.example.com",
+    "GOOGLE_REVIEW_URL": "https://reviews.example.com/google",
+    "ZILLOW_REVIEW_URL": "https://reviews.example.com/zillow",
+    "FACEBOOK_REVIEW_URL": "https://reviews.example.com/facebook"
+  }
+}

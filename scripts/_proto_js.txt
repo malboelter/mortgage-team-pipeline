@@ -1,0 +1,611 @@
+
+(function(){
+'use strict';
+
+/* ---------- helpers ---------- */
+var $ = function(s){ return document.querySelector(s); };
+var ESC = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return ESC[c]; }); }
+function pad(n){ return String(n).padStart(2,'0'); }
+var T0 = new Date(); T0.setHours(0,0,0,0);
+function addD(n){ var d = new Date(T0); d.setDate(d.getDate()+n); return d; }
+function fmt(d){ return pad(d.getMonth()+1)+'-'+pad(d.getDate())+'-'+d.getFullYear(); }
+function fmtD(n){ return fmt(addD(n)); }
+function wd(n, len){ return addD(n).toLocaleDateString('en-US',{weekday:len||'long'}); }
+function money(n){ return '$'+n.toLocaleString('en-US'); }
+function tm(m){ var h = Math.floor(m/60); return (((h+11)%12)+1)+':'+pad(m%60)+' '+(h<12?'AM':'PM'); }
+function plural(n, one, many){ return n+' '+(n===1?one:many); }
+function dueLabel(n){
+  if (n < 0) return plural(-n,'Day','Days')+' Late';
+  if (n === 0) return 'Today';
+  if (n === 1) return 'Tomorrow';
+  if (n <= 6) return wd(n)+' '+fmtD(n).slice(0,5);
+  return fmtD(n);
+}
+function inDays(n){ return n===0 ? 'Today' : n===1 ? 'Tomorrow' : 'In '+n+' Days'; }
+function agoDate(mo, d){ var x = new Date(T0); x.setMonth(x.getMonth()-mo); x.setDate(x.getDate()-d); return x; }
+var NAMES = {j:'{{LO_FIRST}}', m:'{{LOA_FIRST}}', b:'Both'};
+function chip(o){ return '<span class="who '+o+'">'+NAMES[o]+'</span>'; }
+
+/* ---------- the team workflow, ten steps ---------- */
+var STAGES = [
+  {n:1, name:'First Contact', owner:'b', exit:'The borrower is ready to apply or wants a preapproval.',
+   checks:['Name, contact info, scenario, and timing captured','Lead source recorded','{{LO_FIRST}} informed if the lead came from a partner or his inbox']},
+  {n:2, name:'Warm Handoff', owner:'j', exit:'The borrower has {{LOA_FIRST}}\'s contact info and knows to reach her first.',
+   checks:['Group text or email introducing {{LOA_FIRST}}','Scenario details emailed to {{LOA_FIRST}}','{{LOA_FIRST}} replied to the borrower on a new thread']},
+  {n:3, name:'Application', owner:'m', exit:'The application is complete and credit is in hand.',
+   checks:['Application link sent with what to expect next','Credit pulled once the application is complete','Consent and initial intake reviewed for gaps']},
+  {n:4, name:'Documents', owner:'m', exit:'The needs list is complete and reviewed.',
+   checks:['Income, assets, ID, and scenario items requested up front','Documents checked for dates, completeness, and large deposits','Borrower updated every two to three business days']},
+  {n:5, name:'Approval', owner:'m', exit:'The file has an approve or eligible finding and the borrower has their letter.',
+   checks:['Findings reviewed and early conditions worked','Preapproval letter issued to the borrower and agent','{{LO_FIRST}} informed of any restructure or lender change']},
+  {n:6, name:'Rate Lock', owner:'m', exit:'The rate is locked and confirmed.',
+   checks:['Lock period covers the closing date with margin','Borrower confirmed in writing before the lock','Lock confirmation saved and shared with the borrower']},
+  {n:7, name:'Disclosed', owner:'m', exit:'All initial disclosures are signed and intent to proceed is on file.',
+   checks:['Disclosures sent within the required timeline','Borrower reminded until everything is signed','Intent to proceed documented']},
+  {n:8, name:'Processing Handoff', owner:'m', exit:'Processing confirms receipt and the file is submitted to underwriting.',
+   checks:['Full file review against the lender submission checklist','File notes cover the scenario, lock details, and anything processing should know','Borrower told the file is in processing and what comes next']},
+  {n:9, name:'Underwriting', owner:'m', exit:'The file is clear to close.',
+   checks:['Conditions worked with the borrower','Closing disclosure timing tracked so the date holds','{{LO_FIRST}} brought in only if the relationship is at risk']},
+  {n:10, name:'Closing', owner:'j', exit:'The loan funds.',
+   checks:['{{LO_FIRST}} confirmed for the closing table','Processing has final numbers with the borrower','Review request and past client plan scheduled']}
+];
+var STUCK = {1:3,2:1,3:4,4:7,5:999,6:3,7:3,8:2,9:14,10:999};
+
+/* ---------- sample data (fictional) ---------- */
+var LOANS = [
+  {id:'L1', name:'Sam Wexford', last:'Wexford', first:'Sam', purpose:'Purchase', amt:385000, city:'Plymouth', stage:2, days:1, src:'{{LO_FIRST}} Direct', done:0, dates:{},
+   notes:[{by:'{{LO_FIRST}}', off:-1, text:'Met at an open house. Wants to buy by spring, about 10 percent down.'}]},
+  {id:'L2', name:'Tyler Brandt', last:'Brandt', first:'Tyler', purpose:'Purchase', amt:310000, city:'Maple Grove', stage:3, days:6, src:'Megan Solberg', done:1, dates:{},
+   notes:[{by:'{{LOA_FIRST}}', off:-4, text:'First application reminder sent.'}]},
+  {id:'L3', name:'Renee Dufresne', last:'Dufresne', first:'Renee', purpose:'Refinance', amt:265000, city:'Minnetonka', stage:3, days:2, src:'Past Client', done:1, dates:{}, notes:[]},
+  {id:'L4', name:'Priya Specimen', last:'Specimen', first:'Priya', purpose:'Purchase', amt:452000, city:'Eden Prairie', stage:4, days:5, src:'Caleb Rourke', done:2, dates:{},
+   notes:[{by:'{{LOA_FIRST}}', off:-3, text:'Needs list sent. W2s and ID received and reviewed.'}]},
+  {id:'L5', name:'Abby and Jon Fakeller', last:'Fakeller', first:'Abby and Jon', purpose:'Purchase', amt:520000, city:'Shopping In Wayzata', stage:5, days:76, src:'Megan Solberg', done:3, dates:{pre:14},
+   notes:[{by:'{{LOA_FIRST}}', off:-14, text:'Two week check in. Still touring, lost one offer in Orono.'}]},
+  {id:'L6', name:'Luis Ortega', last:'Ortega', first:'Luis', purpose:'Purchase', amt:295000, city:'Shopping In Demokins', stage:5, days:19, src:'Inbox Lead', done:3, dates:{pre:41}, notes:[]},
+  {id:'L7', name:'Derek and Hannah Mockley', last:'Mockley', first:'Derek and Hannah', purpose:'Purchase', amt:610000, city:'Orono', stage:6, days:2, src:'{{LO_FIRST}} Direct', done:0, dates:{close:24},
+   notes:[{by:'{{LO_FIRST}}', off:-1, text:'Talked rates by phone. They want to see a buydown next to par pricing.'}]},
+  {id:'L8', name:'Grace Lindqvist', last:'Lindqvist', first:'Grace', purpose:'Purchase', amt:338000, city:'St. Louis Park', stage:7, days:2, src:'Tom Sampleford', done:1, dates:{close:27, lock:31}, notes:[]},
+  {id:'L9', name:'Andre Morris', last:'Morris', first:'Andre', purpose:'Refinance', amt:275000, city:'Demokins', stage:8, days:1, src:'Past Client', done:1, dates:{close:30, lock:38}, notes:[]},
+  {id:'L10', name:'Marcus Fakeley', last:'Fakeley', first:'Marcus', purpose:'Purchase', amt:489000, city:'Chanhassen', stage:9, days:11, src:'Caleb Rourke', done:1, dates:{lock:4, close:6},
+   notes:[{by:'{{LOA_FIRST}}', off:-2, text:'Appraisal came in at value. Seller asked to move closing back two days.'}]},
+  {id:'L11', name:'Elena Testfield', last:'Testfield', first:'Elena', purpose:'Purchase', amt:402000, city:'Minnetrista', stage:9, days:9, src:'Jasmine Okafor', done:2, dates:{cd:2, close:7, lock:12}, notes:[]},
+  {id:'L12', name:'Pierce and Kim Foobarson', last:'Foobarson', first:'Pierce and Kim', purpose:'Purchase', amt:575000, city:'Excelsior', stage:10, days:3, src:'Megan Solberg', done:2, dates:{close:0},
+   notes:[{by:'{{LOA_FIRST}}', off:-1, text:'Final numbers confirmed with the borrowers. Listing agent is Dell Whitfield.'}]},
+  {id:'H1', name:'Noah Testfisher', last:'Testfisher', first:'Noah', purpose:'Purchase', amt:330000, city:'Not Searching Yet', hold:true, holdWhy:'Lease ends in spring', days:85, src:'Inbox Lead', dates:{}, notes:[]},
+  {id:'H2', name:'Bethany Cole', last:'Cole', first:'Bethany', purpose:'Purchase', amt:280000, city:'Not Searching Yet', hold:true, holdWhy:'Saving for a larger down payment', days:18, src:'Past Client', dates:{}, notes:[]}
+];
+LOANS.forEach(function(l){ if (!l.hold) l.chk = STAGES[l.stage-1].checks.map(function(_, i){ return i < l.done; }); });
+
+var PLAN = [
+  {when:'Day 3', name:'Thank You And Review Request'},
+  {when:'Day 30', name:'First Payment Check In'},
+  {when:'Month 6', name:'Six Month Check In'},
+  {when:'Every Year', name:'Home Anniversary And Mortgage Review'}
+];
+var CLIENTS = [
+  {id:'C1', name:'Mark and Julie Hendricks', first:'Mark and Julie', mo:0, d:3, loan:'30 Year Fixed At 6.375%', done:0, flags:[]},
+  {id:'C2', name:'Laura Petersen', first:'Laura', mo:12, d:0, loan:'30 Year Fixed At 6.875%', done:3, flags:['Home Anniversary']},
+  {id:'C3', name:'Dominic Farrell', first:'Dominic', mo:14, d:9, loan:'30 Year Fixed At 7.250%', done:4, flags:['Refi Match']},
+  {id:'C4', name:'Sofia Mockvarez', first:'Sofia', mo:0, d:28, loan:'30 Year Fixed At 6.500%', done:1, flags:[]},
+  {id:'C5', name:'Ben and Carly Fixturson', first:'Ben and Carly', mo:6, d:-4, loan:'30 Year Fixed At 6.625%', done:2, flags:[]},
+  {id:'C6', name:'Rachel Kim', first:'Rachel', mo:24, d:-6, loan:'30 Year FHA At 6.500%', done:3, flags:['Mortgage Insurance Removal']},
+  {id:'C7', name:'Owen Gallagher', first:'Owen', mo:54, d:12, loan:'5/1 Adjustable At 5.250%', done:4, flags:['Rate Adjusts In 6 Months']},
+  {id:'C8', name:'Hannah Weiss', first:'Hannah', mo:9, d:3, loan:'15 Year Fixed At 5.875%', done:3, flags:[]}
+];
+var PARTNERS = [
+  {id:'P1', name:'Megan Solberg', first:'Megan', role:'Real Estate Agent', tier:'A', sent:9, closed:6, lastRef:62, lastTouch:21, status:'Going Cold'},
+  {id:'P2', name:'Caleb Rourke', first:'Caleb', role:'Real Estate Agent', tier:'A', sent:7, closed:5, lastRef:12, lastTouch:7, status:'Active'},
+  {id:'P3', name:'Tom Sampleford', first:'Tom', role:'Real Estate Agent', tier:'B', sent:4, closed:2, lastRef:30, lastTouch:11, status:'Active'},
+  {id:'P4', name:'Dell Whitfield', first:'Dell', role:'Listing Agent', tier:'New', sent:0, closed:0, lastRef:null, lastTouch:null, status:'New Prospect'},
+  {id:'P5', name:'Jasmine Okafor', first:'Jasmine', role:'Real Estate Agent', tier:'B', sent:5, closed:3, lastRef:18, lastTouch:9, status:'Active'},
+  {id:'P6', name:'Nina Castellanos', first:'Nina', role:'Insurance Agent', tier:'B', sent:3, closed:3, lastRef:44, lastTouch:13, status:'Active'},
+  {id:'P7', name:'Greg Halvorsen', first:'Greg', role:'Financial Advisor', tier:'C', sent:1, closed:1, lastRef:140, lastTouch:35, status:'Going Cold'},
+  {id:'P8', name:'Erin Vogel', first:'Erin', role:'Builder Sales Rep', tier:'C', sent:2, closed:1, lastRef:75, lastTouch:20, status:'Active'}
+];
+
+var TASKS = [
+  {id:'t0', kind:'partner', ref:'P7', owner:'j', due:-5, title:'Monthly Check In With Greg Halvorsen', flag:'Going Cold',
+   why:'C Tier partner. Last touch was 35 days ago, so the monthly check in is 5 days late.'},
+  {id:'t1', kind:'loan', ref:'L7', owner:'j', due:-1, title:'Send MBS Loan Comparison', flag:'Comparison Owed', handoff:true,
+   why:'{{LO_FIRST}} logged a rate talk yesterday. A comparison is owed the same day, so this one is a day late. {{LO_FIRST}} can send it now or hand the details to {{LOA_FIRST}}.'},
+  {id:'t2', kind:'loan', ref:'L2', owner:'m', due:-1, title:'Send Second Application Reminder', draft:'app',
+   why:'The application went out 6 days ago and is still not finished. The first reminder was sent on day 2.'},
+
+  {id:'t3', kind:'loan', ref:'L10', owner:'m', due:0, title:'Extend The Lock Or Move Closing', flag:'Lock Risk',
+   why:'The lock expires '+fmtD(4)+' and closing is '+fmtD(6)+'. The lock no longer covers closing after the seller moved the date.'},
+  {id:'t4', kind:'loan', ref:'L12', owner:'j', due:0, title:'Attend The Foobarson Closing At 1:00 PM',
+   why:'{{LO_FIRST}} is at the table for every closing. Processing has the final numbers with the borrowers.'},
+  {id:'t5', kind:'loan', ref:'L1', owner:'j', due:0, title:'Start The Group Text And Add {{LOA_FIRST}}',
+   why:'Sam came to {{LO_FIRST}} directly yesterday. The warm handoff is the next step so Sam knows {{LOA_FIRST}} is the point of contact.'},
+  {id:'t6', kind:'loan', ref:'L5', owner:'m', due:0, title:'Send Preapproval Expiration Notice', draft:'pre',
+   why:'The letter expires in 14 days. Refresh the documents and let their agent know the buyers are still approved.'},
+  {id:'t7', kind:'loan', ref:'L4', owner:'m', due:0, title:'Send Needs List Status Update', draft:'needs',
+   why:'The last borrower update was 3 business days ago and two items are still open.'},
+  {id:'t8', kind:'loan', ref:'L8', owner:'m', due:0, title:'Collect Remaining Disclosure Signatures',
+   why:'Disclosures went out 2 days ago. One signature and the intent to proceed are still missing.'},
+
+  {id:'t9', kind:'client', ref:'C1', owner:'m', due:0, title:'Send Thank You And Review Request', draft:'review',
+   why:'Closed 3 days ago. This is the first touch in the past client plan.'},
+  {id:'t10', kind:'client', ref:'C2', owner:'j', due:0, title:'Make Home Anniversary Call',
+   why:'One year in the home today. A short personal call from {{LO_FIRST}}, plus an offer to review the mortgage.'},
+  {id:'t11', kind:'client', ref:'C3', owner:'j', due:0, title:'Call About Refinance Savings', flag:'Refi Match',
+   why:'The Refi Scanner flagged this loan: a rate 0.625% lower with an 11 month breakeven.'},
+
+  {id:'t12', kind:'partner', ref:'P1', owner:'j', due:0, title:'Call Megan Solberg', flag:'Going Cold',
+   why:'A Tier partner with no new referral in 62 days. Her buyers close today, which is a natural reason to call.'},
+  {id:'t13', kind:'partner', ref:'P4', owner:'m', due:0, title:'Send Closing Day Thank You', flag:'New Prospect', draft:'listing',
+   why:'Dell is the listing agent on the Foobarson closing and has never sent the team a referral.'},
+  {id:'t14', kind:'partner', ref:'P2', owner:'m', due:0, title:'Send Weekly File Update', draft:'agent',
+   why:'Caleb has two buyers in the pipeline, Specimen and Fakeley. Agents with active files get an update every week.'},
+
+  {id:'t15', kind:'loan', ref:'L3', owner:'m', due:1, title:'Send First Application Reminder', draft:'app',
+   why:'The application went out 2 days ago. First reminder goes on day 3.'},
+  {id:'t16', kind:'loan', ref:'L9', owner:'m', due:1, title:'Package The File For Processing',
+   why:'Disclosures are signed. Review the file against the lender submission checklist and write the file notes.'},
+  {id:'t17', kind:'loan', ref:'L11', owner:'m', due:1, title:'Confirm Closing Disclosure Timing',
+   why:'The closing disclosure has to be out by '+fmtD(2)+' to hold the '+fmtD(7)+' closing.'},
+  {id:'t18', kind:'partner', ref:'P6', owner:'m', due:1, title:'Check In With Nina Castellanos',
+   why:'B Tier partner. Last touch was 13 days ago and the cadence is every two weeks.'},
+  {id:'t19', kind:'client', ref:'C4', owner:'m', due:2, title:'First Payment Check In',
+   why:'The first payment is due soon. Confirm they know where and how to pay.'},
+  {id:'t20', kind:'loan', ref:'L6', owner:'m', due:3, title:'Two Week Preapproval Check In',
+   why:'Still shopping. The last check in was 11 days ago.'},
+  {id:'t21', kind:'partner', ref:'P3', owner:'j', due:3, title:'Lunch With Tom Sampleford',
+   why:'B Tier partner with one buyer in the pipeline. Last touch was 11 days ago.'},
+  {id:'t22', kind:'client', ref:'C5', owner:'m', due:4, title:'Six Month Check In',
+   why:'Six months in the home on '+fmtD(4)+'.'},
+  {id:'t23', kind:'loan', ref:'H1', owner:'m', due:5, title:'Hold Check In',
+   why:'On Hold for 90 days on '+fmtD(5)+'. The lease ends in spring, so ask whether the timeline has moved.'},
+  {id:'t24', kind:'client', ref:'C6', owner:'j', due:6, title:'Annual Mortgage Review', flag:'Mortgage Insurance Removal',
+   why:'Two years in the home. The loan may qualify to remove mortgage insurance.'},
+  {id:'t25', kind:'loan', ref:'H2', owner:'m', due:12, title:'Hold Check In',
+   why:'On Hold for 30 days on '+fmtD(12)+'.'},
+  {id:'t26', kind:'client', ref:'C7', owner:'j', due:20, title:'Adjustable Rate Review Call',
+   why:'The rate on this loan adjusts for the first time in 6 months. Review fixed options before it does.'},
+  {id:'t27', kind:'client', ref:'C8', owner:'m', due:88, title:'Home Anniversary And Mortgage Review',
+   why:'Coming up on one year in the home.'},
+  {id:'t28', kind:'partner', ref:'P5', owner:'m', due:5, title:'Check In With Jasmine Okafor',
+   why:'B Tier partner with one buyer in underwriting. Last touch was 9 days ago.'},
+  {id:'t29', kind:'partner', ref:'P8', owner:'j', due:10, title:'Monthly Check In With Erin Vogel',
+   why:'C Tier partner. Last touch was 20 days ago.'}
+];
+
+var DRAFTS = {
+  app: function(f){ return 'Hi '+f+',\n\nI\'m {{LOA_FIRST}} with {{COMPANY}}, and I work with {{LO_NAME}}. I wanted to reach out because it looks like your loan application hasn\'t been completed yet.\n\nIf you\'re ready to finish it, you can use {{LO_FIRST}}\'s application link below:\n\n{{APPLY_URL}}\n\nIf you have any questions along the way or aren\'t sure what information is needed, just reply to this email. {{LO_FIRST}} or I would be happy to help.\n\nThank you,'; },
+  pre: function(f, s){ return 'Hi '+f+',\n\nYour preapproval letter is good through '+fmtD(s.dates.pre)+'. If you are still shopping, I can refresh it before then so there is no gap when you find the right home.\n\nAll I need is your most recent pay stubs and bank statements. Reply here and I will send the short list.\n\nThank you,'; },
+  needs: function(f){ return 'Hi '+f+',\n\nA quick update on your file. We have received and reviewed everything on your list except two items:\n\n1. Your most recent pay stub\n2. The full bank statement showing the earnest money withdrawal\n\nOnce those are in, your needs list is closed and we move to approval.\n\nThank you,'; },
+  review: function(f){ return 'Hi '+f+',\n\nCongratulations again on your new home. It was a pleasure working with you both.\n\nIf you have a minute, a short review helps other families find us, and it means a lot to {{LO_FIRST}} and me. I will send the link in a separate note.\n\nIf anything comes up with your first payment or your escrow account, reply here and I will take care of it.\n\nThank you,'; },
+  listing: function(f){ return 'Hi '+f+',\n\nCongratulations on getting the Foobarson sale to the closing table today, and thank you for being so easy to work with on the other side of this one.\n\nIf you ever have a buyer who needs a fast, clear answer on financing, {{LO_FIRST}} and I would be glad to help.\n\nThank you,'; },
+  agent: function(f){ return 'Hi '+f+',\n\nHere is this week\'s update on your buyers.\n\nPriya Specimen: two documents outstanding, then we move to approval.\nMarcus Fakeley: in underwriting. We are confirming the lock covers the new closing date.\n\nI will send the next update in one week, or sooner if anything changes.\n\nThank you,'; }
+};
+
+/* day, who (m, j, b), start minute, end minute, title */
+var EVENTS = [
+  [0,'j',480,540,'Coffee With Caleb Rourke'],
+  [0,'m',510,570,'Document Review Block'],
+  [0,'b',570,630,'Weekly Pipeline Meeting'],
+  [0,'m',660,690,'Call With Priya Specimen'],
+  [0,'j',690,750,'Lender Lunch'],
+  [0,'j',780,840,'Foobarson Closing'],
+  [0,'m',780,810,'Fakeley Lock Extension'],
+  [0,'j',900,930,'Anniversary Call, Laura Petersen'],
+  [0,'m',900,960,'Disclosure Signature Follow Ups'],
+  [1,'m',540,600,'Package Morris File'],
+  [1,'j',600,660,'Agent Office Visit'],
+  [1,'b',840,870,'Mockley Rate Review'],
+  [1,'m',900,930,'Testfield Disclosure Check'],
+  [2,'j',510,570,'Broker Open Tour'],
+  [2,'m',600,630,'Call With Sofia Mockvarez'],
+  [2,'j',780,810,'Call With Sam Wexford'],
+  [2,'m',810,870,'Needs List Reviews'],
+  [3,'m',570,600,'Ortega Check In'],
+  [3,'j',720,780,'Lunch With Tom Sampleford'],
+  [3,'b',900,930,'Refi Match Review'],
+  [4,'m',540,570,'Fakeley Lock Check'],
+  [4,'j',660,720,'Coffee With Dell Whitfield'],
+  [4,'m',840,900,'Agent Update Emails']
+];
+
+/* ---------- state ---------- */
+var S = {tab:'today', owner:'all', day:0, stage:'all', cf:'all', openTask:null, drawer:null};
+var TABS = [['today','Today'],['pipeline','Pipeline'],['clients','Past Clients'],['partners','Partners'],['score','Scoreboard']];
+
+function byId(list, id){ for (var i=0;i<list.length;i++) if (list[i].id===id) return list[i]; return null; }
+function subj(t){ return byId(t.kind==='loan'?LOANS:t.kind==='client'?CLIENTS:PARTNERS, t.ref); }
+function ctx(t){
+  var s = subj(t);
+  if (t.kind==='loan') return s.name+', '+(s.hold?'On Hold':STAGES[s.stage-1].name);
+  if (t.kind==='client') return s.name+', Past Client';
+  return s.name+', '+s.role;
+}
+function tasksFor(kind, id){
+  return TASKS.filter(function(t){ return t.kind===kind && t.ref===id; }).sort(function(a,b){ return a.due-b.due; });
+}
+function nextTask(kind, id){ return tasksFor(kind,id).filter(function(t){ return !t.done; })[0] || null; }
+function lockRisk(l){ var D = l.dates||{}; return D.lock!=null && D.close!=null && D.lock < D.close; }
+function isStuck(l){ return !l.hold && l.days > STUCK[l.stage]; }
+function keyDates(l){
+  var D = l.dates||{}, out = [];
+  if (D.pre!=null) out.push({label:'Preapproval Expires', off:D.pre, a:D.pre<=14});
+  if (D.cd!=null) out.push({label:'Closing Disclosure Due Out', off:D.cd, a:false});
+  if (D.lock!=null) out.push({label:'Lock Expires', off:D.lock, a:lockRisk(l)||D.lock<=5});
+  if (D.close!=null) out.push({label:'Closing', off:D.close, a:false});
+  return out.sort(function(a,b){ return a.off-b.off; });
+}
+function active(){ return LOANS.filter(function(l){ return !l.hold; }); }
+
+/* ---------- today ---------- */
+function taskHTML(t){
+  var open = S.openTask===t.id, s = subj(t), x = '';
+  if (open){
+    var first = s.first || s.name.split(' ')[0];
+    var openLabel = t.kind==='loan'?'Open File':t.kind==='client'?'Open Client':'Open Partner';
+    x = '<div class="task-x"><p>'+esc(t.why)+'</p>'+
+      (t.draft ? '<label class="draft"><span>Draft Message</span><textarea id="d-'+t.id+'">'+esc(DRAFTS[t.draft](first, s))+'</textarea></label>' : '')+
+      '<div class="acts">'+
+      (t.draft ? '<button class="btn solid" data-act="copy" data-id="'+t.id+'">Copy Message</button>' : '')+
+      (t.handoff && t.owner==='j' && !t.done ? '<button class="btn solid" data-act="handoff" data-id="'+t.id+'">Hand To {{LOA_FIRST}}</button>' : '')+
+      '<button class="btn" data-act="done" data-id="'+t.id+'">'+(t.done?'Mark Not Done':'Mark Done')+'</button>'+
+      (t.due<=0 && !t.done ? '<button class="btn quiet" data-act="tomorrow" data-id="'+t.id+'">Move To Tomorrow</button>' : '')+
+      '<button class="btn quiet" data-act="open" data-kind="'+t.kind+'" data-id="'+t.ref+'">'+openLabel+'</button>'+
+      '</div></div>';
+  }
+  var alertFlag = /Owed|Risk|Cold/.test(t.flag||'');
+  return '<div class="task'+(t.due<0&&!t.done?' late':'')+(t.done?' done':'')+'">'+
+    '<button class="chk" data-act="done" data-id="'+t.id+'" aria-pressed="'+(!!t.done)+'" aria-label="Done: '+esc(t.title)+'"><i></i></button>'+
+    '<button class="task-b" data-act="toggle" data-id="'+t.id+'" aria-expanded="'+open+'">'+
+      '<span class="task-t"><strong>'+esc(t.title)+'</strong>'+chip(t.owner)+'</span>'+
+      '<span class="task-s">'+esc(ctx(t))+(t.due!==0?', '+dueLabel(t.due):'')+'</span>'+
+      (t.flag?'<span class="pill'+(alertFlag?' alert':'')+'">'+esc(t.flag)+'</span>':'')+
+    '</button>'+x+'</div>';
+}
+function deadlines(d){
+  var out = [];
+  LOANS.forEach(function(l){
+    var D = l.dates||{};
+    if (D.close===d) out.push({t:l.last+' Closing', a:false});
+    if (D.lock===d) out.push({t:l.last+' Lock Expires', a:true});
+    if (D.cd===d) out.push({t:l.last+' Closing Disclosure Due Out', a:false});
+    if (D.pre===d) out.push({t:l.last+' Preapproval Expires', a:true});
+  });
+  return out;
+}
+function calHTML(){
+  var d = S.day, h = '';
+  h += '<section class="panel cal"><div class="panel-h"><h2>Calendar</h2><span>'+wd(d)+', '+fmtD(d)+'</span></div><div class="days">';
+  for (var i=0;i<5;i++){
+    var n = TASKS.filter(function(t){ return t.due===i; }).length;
+    h += '<button class="day" data-act="day" data-id="'+i+'" aria-pressed="'+(i===d)+'"><b>'+(i===0?'Today':wd(i,'short'))+'</b>'+fmtD(i).slice(0,5)+'<br>'+n+' Due</button>';
+  }
+  h += '</div>';
+  var dl = deadlines(d);
+  if (dl.length) h += '<div class="dl">'+dl.map(function(x){ return '<div class="'+(x.a?'a':'')+'">'+esc(x.t)+'</div>'; }).join('')+'</div>';
+  h += '<div class="tl"><div class="tl-h" style="grid-column:2">'+chip('m')+'</div><div class="tl-h" style="grid-column:3">'+chip('j')+'</div>';
+  for (var k=0;k<=9;k++){
+    var r = k*2+2;
+    h += '<div class="tl-hr" style="grid-row:'+r+'">'+tm((8+k)*60).replace(':00','')+'</div><div class="tl-ln" style="grid-row:'+r+'"></div>';
+  }
+  EVENTS.filter(function(e){ return e[0]===d; }).forEach(function(e, idx){
+    var r1 = (e[2]-480)/30+2, r2 = (e[3]-480)/30+2, tall = e[3]-e[2] >= 60;
+    var col = e[1]==='m' ? '2' : e[1]==='j' ? '3' : '2/4';
+    h += '<button class="ev '+e[1]+(tall?' tall':'')+'" style="grid-row:'+r1+'/'+r2+';grid-column:'+col+'" data-act="ev" data-id="'+d+'-'+idx+'">'+
+      '<span>'+esc(e[4])+'</span>'+(tall?'<small>'+tm(e[2])+' to '+tm(e[3])+'</small>':'')+'</button>';
+  });
+  var now = new Date(), mins = now.getHours()*60+now.getMinutes();
+  if (d===0 && mins>=480 && mins<=1020) h += '<div class="nowline" style="top:'+(30+(mins-480)/30*28)+'px"></div>';
+  h += '</div><div class="cal-f">Sample calendar. The live version reads both Outlook calendars and adds closings, lock expirations, and other loan dates on top.</div></section>';
+  return h;
+}
+function viewToday(){
+  var vis = TASKS.filter(function(t){ return S.owner==='all' || t.owner===S.owner; });
+  var late = vis.filter(function(t){ return t.due<0; }).sort(function(a,b){ return a.due-b.due; });
+  var today = vis.filter(function(t){ return t.due===0; });
+  var soon = vis.filter(function(t){ return t.due>0 && t.due<=7; }).sort(function(a,b){ return a.due-b.due; });
+  var groups = [['loan','Loans In Motion'],['client','Past Clients'],['partner','Referral Partners']];
+  var h = '<div class="bar"><div class="seg" role="group" aria-label="Show tasks for">'+
+    [['all','Everyone'],['m','{{LOA_FIRST}}'],['j','{{LO_FIRST}}']].map(function(o){
+      return '<button data-act="owner" data-id="'+o[0]+'" aria-pressed="'+(S.owner===o[0])+'">'+o[1]+'</button>';
+    }).join('')+'</div><button class="btn" data-act="rate">Log Rate Talk</button></div>';
+  h += '<div class="today">'+calHTML()+'<div class="queue">';
+  if (late.length) h += '<section class="panel"><div class="panel-h"><h2>Needs Attention</h2><span>'+late.filter(function(t){return !t.done;}).length+' Late</span></div>'+late.map(taskHTML).join('')+'</section>';
+  h += '<section class="panel"><div class="panel-h"><h2>Due Today</h2><span>'+today.filter(function(t){return t.done;}).length+' Of '+today.length+' Done</span></div>';
+  if (!today.length) h += '<div class="empty">Nothing due today for this view.</div>';
+  groups.forEach(function(g){
+    var list = today.filter(function(t){ return t.kind===g[0]; });
+    if (list.length) h += '<div class="grp-h"><span>'+g[1]+'</span><span>'+list.length+'</span></div>'+list.map(taskHTML).join('');
+  });
+  h += '</section>';
+  h += '<section class="panel"><div class="panel-h"><h2>Next Seven Days</h2><span>'+soon.length+' Coming Up</span></div>'+
+    (soon.length?soon.map(taskHTML).join(''):'<div class="empty">Nothing scheduled for this view.</div>')+'</section>';
+  h += '</div></div>';
+  return h;
+}
+
+/* ---------- pipeline ---------- */
+function loanRow(l){
+  var t = nextTask('loan', l.id), kd = keyDates(l)[0], st = l.hold?null:STAGES[l.stage-1], stuck = isStuck(l);
+  return '<button class="row" data-act="open" data-kind="loan" data-id="'+l.id+'">'+
+    '<span><strong>'+esc(l.name)+'</strong><span class="sub">'+l.purpose+', '+money(l.amt)+', '+esc(l.city)+'</span></span>'+
+    '<span><span class="'+(stuck?'alert-t':'')+'">'+(l.hold?'On Hold, '+plural(l.days,'Day','Days'):plural(l.days,'Day','Days')+' In Step'+(stuck?', Stuck':''))+'</span>'+
+      '<span class="sub">'+(l.hold?esc(l.holdWhy):'Source: '+esc(l.src))+'</span></span>'+
+    '<span>'+(t?'<span class="nx">'+esc(t.title)+'</span><span class="sub">'+chip(t.owner)+dueLabel(t.due)+'</span>':'<span class="sub">Nothing due</span>')+'</span>'+
+    '<span>'+(kd?'<span class="'+(kd.a?'alert-t':'')+'">'+kd.label+'</span><span class="sub">'+fmtD(kd.off)+', '+inDays(kd.off)+'</span>':'')+'</span>'+
+    '</button>';
+}
+function viewPipeline(){
+  var act = active(), holds = LOANS.filter(function(l){ return l.hold; });
+  var h = '<div class="chips" role="group" aria-label="Filter by step">'+
+    '<button class="chip" data-act="stage" data-id="all" aria-pressed="'+(S.stage==='all')+'">All Active '+act.length+'</button>'+
+    STAGES.map(function(s){
+      var n = act.filter(function(l){ return l.stage===s.n; }).length;
+      return '<button class="chip" data-act="stage" data-id="'+s.n+'" aria-pressed="'+(S.stage===String(s.n))+'">'+s.n+' '+s.name+' '+n+'</button>';
+    }).join('')+
+    '<button class="chip" data-act="stage" data-id="hold" aria-pressed="'+(S.stage==='hold')+'">On Hold '+holds.length+'</button></div>';
+  h += '<section class="panel">';
+  if (S.stage==='hold'){
+    h += '<div class="panel-h"><h2>On Hold</h2><span>Resurfaces Every 30 Or 90 Days</span></div>'+holds.map(loanRow).join('');
+  } else {
+    var any = false;
+    STAGES.forEach(function(s){
+      if (S.stage!=='all' && S.stage!==String(s.n)) return;
+      var list = act.filter(function(l){ return l.stage===s.n; });
+      if (!list.length && S.stage==='all') return;
+      any = true;
+      h += '<div class="panel-h"><h2>'+s.n+'. '+s.name+'</h2><span>'+chip(s.owner)+'</span></div>'+
+        (list.length?list.map(loanRow).join(''):'<div class="empty">No loans in this step right now.</div>');
+    });
+    if (!any) h += '<div class="empty">No active loans.</div>';
+  }
+  return h+'</section>';
+}
+
+/* ---------- past clients ---------- */
+function closedOn(c){ return agoDate(c.mo, c.d); }
+function viewClients(){
+  var list = CLIENTS.map(function(c){ return {c:c, t:nextTask('client', c.id)}; })
+    .filter(function(x){
+      if (S.cf==='week') return x.t && x.t.due<=7;
+      if (S.cf==='flag') return x.c.flags.length>0;
+      return true;
+    })
+    .sort(function(a,b){ return (a.t?a.t.due:9999)-(b.t?b.t.due:9999); });
+  var h = '<div class="stack"><section class="panel"><div class="panel-h"><h2>The Plan Every Funded Loan Starts</h2></div><ol class="plan">'+
+    PLAN.map(function(p){ return '<li><b>'+p.when+'</b> '+p.name+'</li>'; }).join('')+
+    '</ol><p class="legend">Refi Scanner matches, mortgage insurance removal, and adjustable rate dates add a task the moment they appear, outside the schedule.</p></section>';
+  h += '<div><div class="chips" role="group" aria-label="Filter past clients">'+
+    [['all','All Past Clients'],['week','Due This Week'],['flag','Has An Opportunity']].map(function(f){
+      return '<button class="chip" data-act="cf" data-id="'+f[0]+'" aria-pressed="'+(S.cf===f[0])+'">'+f[1]+'</button>';
+    }).join('')+'</div><section class="panel">';
+  h += list.length ? list.map(function(x){
+    var c = x.c, t = x.t;
+    return '<button class="row" data-act="open" data-kind="client" data-id="'+c.id+'">'+
+      '<span><strong>'+esc(c.name)+'</strong><span class="sub">Closed '+fmt(closedOn(c))+'</span></span>'+
+      '<span>'+esc(c.loan)+'</span>'+
+      '<span>'+(t?'<span class="nx">'+esc(t.title)+'</span><span class="sub">'+chip(t.owner)+dueLabel(t.due)+'</span>':'<span class="sub">Nothing scheduled</span>')+'</span>'+
+      '<span>'+c.flags.map(function(f){ return '<span class="pill">'+esc(f)+'</span>'; }).join(' ')+'</span></button>';
+  }).join('') : '<div class="empty">No past clients match this filter.</div>';
+  return h+'</section></div></div>';
+}
+
+/* ---------- partners ---------- */
+function viewPartners(){
+  var rank = {'Going Cold':0,'New Prospect':1,'Active':2};
+  var list = PARTNERS.map(function(p){ return {p:p, t:nextTask('partner', p.id)}; })
+    .sort(function(a,b){ return rank[a.p.status]-rank[b.p.status] || (a.t?a.t.due:9999)-(b.t?b.t.due:9999); });
+  var h = '<section class="panel"><div class="panel-h"><h2>Partner Scorecard</h2><span>Year To Date</span></div>'+
+    '<p class="legend">A Tier partners get a touch every week, B Tier every two weeks, and C Tier every month. Anyone who has sent business before and goes 60 days without a referral is marked Going Cold.</p>';
+  h += list.map(function(x){
+    var p = x.p, t = x.t;
+    return '<button class="row" data-act="open" data-kind="partner" data-id="'+p.id+'">'+
+      '<span><strong>'+esc(p.name)+'</strong><span class="sub">'+p.role+', '+(p.tier==='New'?'Not Tiered Yet':p.tier+' Tier')+'</span></span>'+
+      '<span>'+p.closed+' Closed<span class="sub">'+(p.lastRef==null?'No Close Date':'Last Close '+p.lastRef+' Days Ago')+'</span></span>'+
+      '<span>'+(t?'<span class="nx">'+esc(t.title)+'</span><span class="sub">'+chip(t.owner)+dueLabel(t.due)+'</span>':'<span class="sub">Nothing scheduled</span>')+'</span>'+
+      '<span><span class="pill'+(p.status==='Going Cold'?' alert':'')+'">'+p.status+'</span><span class="sub">'+(p.lastTouch==null?'No Touches Yet':'Last Touch '+p.lastTouch+' Days Ago')+'</span></span></button>';
+  }).join('');
+  return h+'</section>';
+}
+
+/* ---------- scoreboard ---------- */
+function bars(rows){
+  var max = Math.max.apply(null, rows.map(function(r){ return r[1]; }).concat([1]));
+  return '<div class="bars">'+rows.map(function(r){
+    return '<div><span>'+r[0]+'</span><i style="width:'+Math.round(r[1]/max*100)+'%"></i><b>'+r[1]+'</b></div>';
+  }).join('')+'</div>';
+}
+function names(list, f){ return list.length ? list.map(function(l){ return '<li>'+esc(l.last)+(f?', '+f(l):'')+'</li>'; }).join('') : '<li class="sub">None</li>'; }
+function viewScore(){
+  var act = active();
+  var wk = function(kind){ var a = TASKS.filter(function(t){ return t.kind===kind && t.due<=7; }); return a.filter(function(t){ return t.done; }).length+' Of '+a.length; };
+  var closing = act.filter(function(l){ return l.dates.close!=null && l.dates.close<=7; }).sort(function(a,b){ return a.dates.close-b.dates.close; });
+  var locks = act.filter(function(l){ return l.dates.lock!=null && l.dates.lock<=7; });
+  var pre = act.filter(function(l){ return l.dates.pre!=null && l.dates.pre<=30; });
+  var h = '<div class="score">';
+  h += '<section class="panel pad wide"><h2>Funded Loans This Year</h2><p class="big"><strong>54</strong>funded so far, on pace for 71</p>'+
+    '<div class="goal"><i style="width:36%"></i><b style="left:46.7%"></b></div>'+
+    '<div class="goal-l"><span>0</span><em style="left:46.7%">Last Year 70</em><span>Goal 150</span></div></section>';
+  h += '<section class="panel pad wide"><h2>For The Weekly Pipeline Meeting</h2><div class="meet">'+
+    '<div><h3>Stuck In A Step</h3><ul>'+names(act.filter(isStuck), function(l){ return l.days+' Days In '+STAGES[l.stage-1].name; })+'</ul></div>'+
+    '<div><h3>Closing Within 7 Days</h3><ul>'+names(closing, function(l){ return fmtD(l.dates.close); })+'</ul></div>'+
+    '<div><h3>Locks Expiring Within 7 Days</h3><ul>'+names(locks, function(l){ return fmtD(l.dates.lock); })+'</ul></div>'+
+    '<div><h3>Preapprovals Expiring Within 30 Days</h3><ul>'+names(pre, function(l){ return fmtD(l.dates.pre); })+'</ul></div>'+
+    '</div></section>';
+  h += '<section class="panel pad"><h2>Active Loans By Step</h2>'+bars(STAGES.map(function(s){
+    return [s.n+' '+s.name, act.filter(function(l){ return l.stage===s.n; }).length];
+  }))+'</section>';
+  h += '<div class="stack"><section class="panel pad"><h2>Where Funded Loans Came From</h2>'+
+    bars([['Referral Partners',24],['Past Clients',13],['{{LO_FIRST}} Direct',11],['Inbox Leads',6]])+'</section>'+
+    '<section class="panel pad"><h2>Relationship Touches This Week</h2><ul class="kv" style="margin-top:8px">'+
+    '<li><span>Past Clients</span><b>'+wk('client')+' Done</b></li><li><span>Referral Partners</span><b>'+wk('partner')+' Done</b></li></ul></section></div>';
+  return h+'</div>';
+}
+
+/* ---------- drawers ---------- */
+function drHead(title, lines){
+  return '<div class="dr-h"><div><h2>'+esc(title)+'</h2>'+lines.map(function(x){ return '<p>'+x+'</p>'; }).join('')+
+    '</div><button class="btn quiet" data-act="close">Close</button></div>';
+}
+function miniTasks(kind, id){
+  var list = tasksFor(kind, id);
+  if (!list.length) return '<p class="sub">Nothing scheduled.</p>';
+  return list.map(function(t){
+    return '<div class="mini'+(t.done?' done':'')+'"><button class="chk" data-act="done" data-id="'+t.id+'" aria-pressed="'+(!!t.done)+'" aria-label="Done: '+esc(t.title)+'"><i></i></button>'+
+      '<span><strong>'+esc(t.title)+'</strong><span class="sub">'+chip(t.owner)+' '+dueLabel(t.due)+'</span></span></div>';
+  }).join('');
+}
+function loanDrawer(l){
+  var h = drHead(l.name, [l.purpose+', '+money(l.amt)+', '+esc(l.city), 'Source: '+esc(l.src)]);
+  if (l.hold){
+    h += '<p class="exit"><strong>On Hold:</strong> '+esc(l.holdWhy)+'. Arive updates will not move this loan until you send it back to Auto.</p>';
+  } else {
+    var st = STAGES[l.stage-1];
+    h += '<div class="rail" aria-hidden="true">'+STAGES.map(function(s){ return '<i class="'+(s.n<l.stage?'past':s.n===l.stage?'now':'')+'"></i>'; }).join('')+'</div>'+
+      '<p class="step">Step '+st.n+' Of 10, '+st.name+' '+chip(st.owner)+'</p>';
+    if (lockRisk(l)) h += '<p class="warn">The lock expires '+fmtD(l.dates.lock)+', '+plural(l.dates.close-l.dates.lock,'day','days')+' before the '+fmtD(l.dates.close)+' closing.</p>';
+    if (isStuck(l)) h += '<p class="warn">'+l.days+' days in this step. The usual limit is '+STUCK[l.stage]+'.</p>';
+    h += '<h3>Step Checklist</h3><ul class="checks">'+st.checks.map(function(c,i){
+      return '<li><label><input type="checkbox" data-act="check" data-id="'+l.id+'" data-i="'+i+'"'+(l.chk[i]?' checked':'')+'><span>'+esc(c)+'</span></label></li>';
+    }).join('')+'</ul><p class="exit"><strong>Moves Forward When:</strong> '+esc(st.exit)+'</p>';
+  }
+  var kd = keyDates(l);
+  if (kd.length) h += '<h3>Key Dates</h3><ul class="kv">'+kd.map(function(k){
+    return '<li><span class="'+(k.a?'alert-t':'')+'">'+k.label+'</span><b>'+fmtD(k.off)+', '+inDays(k.off)+'</b></li>'; }).join('')+'</ul>';
+  h += '<h3>Actions</h3>'+miniTasks('loan', l.id);
+  h += '<h3>Notes</h3><ul class="notes">'+(l.notes.length?l.notes.map(function(n){
+    return '<li>'+esc(n.text)+'<span class="sub">'+esc(n.by)+', '+fmtD(n.off)+'</span></li>'; }).join(''):'<li class="sub">No notes yet. Synced from Arive.</li>')+'</ul>'+
+    '<div class="addnote"><input type="text" id="note-in" aria-label="Add a note" placeholder="Add a note"><button class="btn" data-act="note" data-id="'+l.id+'">Add Note</button></div>';
+  if (!l.hold) h += '<div class="acts"><button class="btn" data-act="rate" data-id="'+l.id+'">Log Rate Talk</button><button class="btn quiet" data-act="hold" data-id="'+l.id+'">Move To Hold</button></div>';
+  return h;
+}
+function clientDrawer(c){
+  var h = drHead(c.name, ['Closed '+fmt(closedOn(c)), esc(c.loan)]);
+  if (c.flags.length) h += '<p style="margin-top:10px">'+c.flags.map(function(f){ return '<span class="pill">'+esc(f)+'</span>'; }).join(' ')+'</p>';
+  h += '<h3>Touch Plan</h3><ul class="kv">'+PLAN.map(function(p,i){
+    return '<li><span>'+p.name+'</span><b>'+(i<c.done?'Done':p.when)+'</b></li>'; }).join('')+'</ul>';
+  h += '<h3>Actions</h3>'+miniTasks('client', c.id);
+  return h;
+}
+function partnerDrawer(p){
+  var cadence = {A:'Every Week', B:'Every Two Weeks', C:'Every Month', New:'Set After The First Referral'}[p.tier];
+  var mine = LOANS.filter(function(l){ return l.src===p.name; });
+  var h = drHead(p.name, [p.role, '<span class="pill'+(p.status==='Going Cold'?' alert':'')+'">'+p.status+'</span>']);
+  h += '<h3>Scorecard, Year To Date</h3><ul class="kv">'+
+    '<li><span>Tier</span><b>'+(p.tier==='New'?'Not Tiered Yet':p.tier+' Tier')+'</b></li>'+
+    '<li><span>Touch Cadence</span><b>'+cadence+'</b></li>'+
+    '<li><span>Referrals Sent</span><b>'+p.sent+'</b></li>'+
+    '<li><span>Referrals Closed</span><b>'+p.closed+(p.sent?', '+Math.round(p.closed/p.sent*100)+'%':'')+'</b></li>'+
+    '<li><span>Last Referral</span><b>'+(p.lastRef==null?'None Yet':p.lastRef+' Days Ago')+'</b></li>'+
+    '<li><span>Last Touch</span><b>'+(p.lastTouch==null?'None Yet':p.lastTouch+' Days Ago')+'</b></li></ul>';
+  h += '<h3>Their Loans In The Pipeline</h3>'+(mine.length?'<ul class="kv">'+mine.map(function(l){
+    return '<li><span>'+esc(l.name)+'</span><b>'+(l.hold?'On Hold':STAGES[l.stage-1].name)+'</b></li>'; }).join('')+'</ul>':'<p class="sub">None right now.</p>');
+  h += '<h3>Actions</h3>'+miniTasks('partner', p.id);
+  return h;
+}
+function rateDrawer(pre){
+  return drHead('Log Rate Talk', ['Every rate conversation ends the same day with a comparison sent or the details handed to {{LOA_FIRST}}.'])+
+    '<label class="fld"><span>Borrower</span><select id="rt-loan">'+active().map(function(l){
+      return '<option value="'+l.id+'"'+(l.id===pre?' selected':'')+'>'+esc(l.name)+'</option>'; }).join('')+'</select></label>'+
+    '<label class="fld"><span>What Was Discussed</span><textarea id="rt-notes" style="min-height:110px" placeholder="Rate, points, term, loan amount, program, comparison scenarios, and what the borrower was told to expect"></textarea></label>'+
+    '<div class="acts"><button class="btn solid" data-act="saverate" data-id="m">Hand To {{LOA_FIRST}}</button><button class="btn" data-act="saverate" data-id="j">{{LO_FIRST}} Sends It Today</button></div>';
+}
+function renderDrawer(){
+  var d = S.drawer, el = $('#drawer');
+  if (!d){ el.classList.remove('open'); $('#scrim').hidden = true; return; }
+  keepFocus(el, function(){
+    el.innerHTML = d.kind==='loan' ? loanDrawer(byId(LOANS,d.id)) : d.kind==='client' ? clientDrawer(byId(CLIENTS,d.id)) :
+      d.kind==='partner' ? partnerDrawer(byId(PARTNERS,d.id)) : rateDrawer(d.id);
+  });
+  el.classList.add('open'); $('#scrim').hidden = false;
+}
+var lastFocus = null;
+function openDrawer(kind, id){ lastFocus = document.activeElement; S.drawer = {kind:kind, id:id}; renderDrawer(); $('#drawer').scrollTop = 0; $('#drawer').focus({preventScroll:true}); }
+function closeDrawer(){ S.drawer = null; renderDrawer(); if (lastFocus && document.contains(lastFocus)) lastFocus.focus({preventScroll:true}); }
+
+/* ---------- render ---------- */
+function headHTML(){
+  if (S.tab==='today'){
+    var open = TASKS.filter(function(t){ return !t.done; });
+    var nLate = open.filter(function(t){ return t.due<0; }).length;
+    var due = TASKS.filter(function(t){ return t.due<=0; }), dn = due.filter(function(t){ return t.done; }).length;
+    var nToday = open.filter(function(t){ return t.due===0; }).length;
+    var closing = LOANS.filter(function(l){ return l.dates.close===0; })[0];
+    var s = nLate+nToday===0 ? 'Everything due today is done.' :
+      (nLate ? plural(nLate,'item is','items are')+' late and '+nToday+(nToday===1?' is':' are')+' due today.' : plural(nToday,'item is','items are')+' due today.');
+    if (closing) s += ' {{LO_FIRST}} is at the '+closing.last+' closing at 1:00 PM.';
+    return '<h1>'+wd(0)+', '+fmt(T0)+'</h1><p>'+s+'</p>'+
+      '<div class="prog"><div><i style="width:'+(due.length?Math.round(dn/due.length*100):0)+'%"></i></div><span>'+dn+' Of '+due.length+' Done</span></div>';
+  }
+  var act = active();
+  var copy = {
+    pipeline:['Pipeline', plural(act.length,'active loan','active loans')+' across the ten steps of the team workflow. '+plural(act.filter(isStuck).length,'loan is','loans are')+' stuck and '+act.filter(function(l){ return l.dates.close!=null&&l.dates.close<=7; }).length+' close within a week.'],
+    clients:['Past Clients','Every funded loan starts a touch plan on its own, so no one goes quiet after closing.'],
+    partners:['Referral Partners','Who is sending business, who has gone quiet, and who is owed a touch.'],
+    score:['Scoreboard','Production against the goal, and the agenda for the weekly pipeline meeting.']
+  }[S.tab];
+  return '<h1>'+copy[0]+'</h1><p>'+copy[1]+'</p>';
+}
+function keepFocus(root, fn){
+  var a = document.activeElement, key = null;
+  if (a && root.contains(a) && a.dataset && a.dataset.act)
+    key = '[data-act="'+a.dataset.act+'"]'+(a.dataset.id?'[data-id="'+a.dataset.id+'"]':'')+(a.dataset.i?'[data-i="'+a.dataset.i+'"]':'');
+  fn();
+  if (key){ var el = root.querySelector(key); if (el) el.focus({preventScroll:true}); }
+}
+function render(){
+  var inDrawer = $('#drawer').contains(document.activeElement);
+  keepFocus(inDrawer ? $('#view') : document.body, function(){
+    $('#tabs').innerHTML = TABS.map(function(t){
+      return '<button class="tab" data-act="tab" data-id="'+t[0]+'"'+(S.tab===t[0]?' aria-current="page"':'')+'>'+t[1]+'</button>'; }).join('');
+    $('#head').innerHTML = headHTML();
+    $('#view').innerHTML = S.tab==='today'?viewToday():S.tab==='pipeline'?viewPipeline():S.tab==='clients'?viewClients():S.tab==='partners'?viewPartners():viewScore();
+  });
+}
+var toastT;
+function toast(msg){ var t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function(){ t.classList.remove('show'); }, 2600); }
+
+/* ---------- actions ---------- */
+document.addEventListener('click', function(e){
+  var el = e.target.closest('[data-act]'); if (!el) return;
+  var act = el.dataset.act, id = el.dataset.id, t = byId(TASKS, id);
+  switch (act){
+    case 'tab': S.tab = id; S.openTask = null; render(); window.scrollTo(0,0); break;
+    case 'owner': S.owner = id; render(); break;
+    case 'day': S.day = +id; render(); break;
+    case 'stage': S.stage = id; render(); break;
+    case 'cf': S.cf = id; render(); break;
+    case 'toggle': S.openTask = S.openTask===id ? null : id; render(); break;
+    case 'done':
+      t.done = !t.done; render(); if (S.drawer) renderDrawer();
+      toast(t.done ? 'Marked done and logged to notes' : 'Marked not done'); break;
+    case 'tomorrow': t.due = 1; S.openTask = null; render(); toast('Moved to tomorrow'); break;
+    case 'handoff': t.owner = 'm'; t.handoff = false; render(); toast('Handed to {{LOA_FIRST}}'); break;
+    case 'copy':
+      var ta = $('#d-'+id);
+      try { navigator.clipboard.writeText(ta.value).then(function(){ toast('Message copied'); }, function(){ ta.select(); toast('Message selected, ready to copy'); }); }
+      catch (err) { ta.select(); toast('Message selected, ready to copy'); }
+      break;
+    case 'open': openDrawer(el.dataset.kind, id); break;
+    case 'close': closeDrawer(); break;
+    case 'rate': openDrawer('rate', id || null); break;
+    case 'saverate':
+      var lid = $('#rt-loan').value, notes = $('#rt-notes').value.trim();
+      TASKS.push({id:'r'+TASKS.length, kind:'loan', ref:lid, owner:id, due:0, title:'Send MBS Loan Comparison', flag:'Comparison Owed', handoff:id==='j',
+        why:(id==='m'?'{{LO_FIRST}} talked rates today and handed the details to {{LOA_FIRST}} to build and send.':'{{LO_FIRST}} talked rates today and is sending the comparison himself, with {{LOA_FIRST}} copied.')+(notes?' Details: '+notes:'')});
+      byId(LOANS, lid).notes.unshift({by:'{{LO_FIRST}}', off:0, text:'Rate talk logged.'+(notes?' '+notes:'')});
+      S.drawer = null; renderDrawer(); S.tab = 'today'; S.owner = 'all'; render();
+      toast('Rate talk logged. Comparison is due today.'); break;
+    case 'check': byId(LOANS, id).chk[+el.dataset.i] = el.checked; break;
+    case 'note':
+      var v = $('#note-in').value.trim(); if (!v) { $('#note-in').focus(); break; }
+      byId(LOANS, id).notes.unshift({by:'{{LOA_FIRST}}', off:0, text:v}); renderDrawer(); toast('Note added'); break;
+    case 'hold': toast('In the live tool this moves the loan to Hold and schedules a check in'); break;
+    case 'ev':
+      var ev = EVENTS.filter(function(x){ return x[0]===S.day; })[+id.split('-')[1]];
+      toast(ev[4]+', '+tm(ev[2])+' to '+tm(ev[3])+', '+(ev[1]==='b'?'{{LOA_FIRST}} and {{LO_FIRST}}':NAMES[ev[1]])); break;
+  }
+});
+document.addEventListener('keydown', function(e){ if (e.key==='Escape' && S.drawer) closeDrawer(); });
+
+render();
+})();

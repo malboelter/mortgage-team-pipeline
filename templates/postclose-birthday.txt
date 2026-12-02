@@ -1,0 +1,9 @@
+Hi [First Name] –
+
+Happy birthday!
+
+I hope you have a wonderful day and a great year ahead. We’re thinking of you and just wanted to send a quick note from the team.
+
+If you ever need anything on the mortgage side, {{LOA_FIRST}}, {{PROC_FIRST}}, and I are always here.
+
+Thank you!

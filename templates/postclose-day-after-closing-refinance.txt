@@ -1,0 +1,17 @@
+Hi [First Name] –
+
+Congratulations on completing your refinance!
+
+I wanted to personally thank you for trusting my team and me with your mortgage. We appreciate the opportunity to help you accomplish your refinancing goals and hope the process was smooth from start to finish.
+
+{{LOA_FIRST}} and {{PROC_FIRST}} on our team really enjoyed working with you as well, and they're always here if you need anything!
+
+Even though your refinance is complete, we’re still here for you. If you ever have questions about your mortgage, want to explore your options in the future, or need anything along the way, please don’t hesitate to reach out.
+
+I also have one small favor to ask! If you enjoyed working with our team, we’d be grateful if you would take a moment to share your experience in a Google review. Your feedback means a lot to us as a small business and helps other homeowners find a mortgage team they can trust.
+
+[CLICK HERE TO LEAVE A GOOGLE REVIEW]
+
+Thank you again for choosing {{COMPANY}}. We truly appreciate your trust and the opportunity to work with you!
+
+Cheers,
